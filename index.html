@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>測試投保系統（Mock）｜旅平險 B2B</title>
+<meta name="claude:search" content="一頁式的模擬旅平險 B2B 投保網站，給瀏覽器自動化測試用。使用者登入（圖形驗證碼與簡訊驗證碼）、填寫投保表頭、上傳名冊 Excel 並檢查欄位、存檔、計算保費、送出並下載文件。藍白色的表單介面，類似保險公司的業務員投保系統。">
+<style>
+:root{--ink:#1d2330;--mid:#5a6272;--rule:#d9dde5;--bg:#f3f5f9;--card:#fff;--accent:#1f5fbf;--accent-weak:#e6eefb;--ok:#1d7a4a;--ok-weak:#e4f4ea;--err:#b42318;--err-weak:#fdecea;--warn:#9a6700;--warn-weak:#fff4d6}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;font-size:15px;line-height:1.6}
+header.top{background:#16365f;color:#fff;padding:10px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header.top h1{font-size:17px;margin:0;font-weight:600}
+header.top .who{margin-left:auto;font-size:13px;display:flex;gap:12px;align-items:center}
+header.top button{background:transparent;border:1px solid #8fb0d8;color:#fff;border-radius:4px;padding:2px 10px;cursor:pointer}
+.mockbar{background:var(--warn-weak);color:var(--warn);font-size:13px;padding:6px 20px;border-bottom:1px solid #f0d58a}
+main{max-width:1080px;margin:20px auto;padding:0 16px 60px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:20px 24px;margin-bottom:18px}
+.card h2{font-size:17px;margin:0 0 14px;display:flex;align-items:center;gap:8px}
+.card h2 .n{display:inline-flex;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;align-items:center;justify-content:center}
+.card.locked{opacity:.45;pointer-events:none}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px}
+.grid .full{grid-column:1/-1}
+label.f{display:block;font-size:13px;color:var(--mid);margin-bottom:4px}
+label.f .req{color:var(--err)}
+input[type=text],input[type=password],input[type=tel],select{width:100%;padding:8px 10px;border:1px solid var(--rule);border-radius:5px;font:inherit;background:#fff}
+input[readonly]{background:#f8f9fb}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 18px;border-radius:5px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:inherit;cursor:pointer}
+.btn.sec{background:#fff;color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.actions{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap}
+.msg{margin-top:12px;padding:8px 12px;border-radius:5px;font-size:14px;display:none}
+.msg.show{display:block}
+.msg.err{background:var(--err-weak);color:var(--err)}
+.msg.ok{background:var(--ok-weak);color:var(--ok)}
+.msg.info{background:var(--accent-weak);color:var(--accent)}
+.hint{font-size:12px;color:var(--mid)}
+/* login */
+#loginCard{max-width:440px;margin:40px auto}
+.captcha{display:flex;gap:8px;align-items:center}
+.captcha canvas{border:1px solid var(--rule);border-radius:4px;background:#eef2f7}
+.sms{margin-top:10px;border:1px dashed var(--accent);border-radius:6px;padding:8px 12px;font-size:13px;background:var(--accent-weak)}
+/* combo (custom dropdown with search) */
+.combo{position:relative}
+.combo-trigger{width:100%;text-align:left;padding:8px 30px 8px 10px;border:1px solid var(--rule);border-radius:5px;background:#fff;font:inherit;cursor:pointer;min-height:40px;position:relative}
+.combo-trigger:after{content:"▾";position:absolute;right:10px;top:8px;color:var(--mid)}
+.combo-trigger .ph{color:#9aa1ad}
+.combo-pop{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--rule);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:8px;display:none}
+.combo.open .combo-pop{display:block}
+.combo-search{width:100%;padding:6px 8px;border:1px solid var(--rule);border-radius:4px;font:inherit;margin-bottom:6px}
+.combo-list{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto}
+.combo-list li{padding:6px 8px;border-radius:4px;cursor:pointer}
+.combo-list li:hover,.combo-list li.active{background:var(--accent-weak)}
+.combo-list li[aria-selected=true]{font-weight:600}
+.combo-list li.empty{color:var(--mid);cursor:default;background:none}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{background:var(--accent-weak);color:var(--accent);border-radius:12px;padding:0 4px 0 10px;font-size:13px;display:inline-flex;align-items:center;gap:2px}
+.chip span.x{cursor:pointer;padding:0 6px;font-weight:700}
+/* date picker */
+.dp{position:relative}
+.dp-pop{position:absolute;z-index:30;top:calc(100% + 4px);left:0;background:#fff;border:1px solid var(--rule);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:10px;width:280px;display:none}
+.dp.open .dp-pop{display:block}
+.dp-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.dp-head button{border:none;background:none;font-size:18px;cursor:pointer;padding:0 8px}
+.dp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:13px}
+.dp-grid .wd{color:var(--mid)}
+.dp-grid button{border:none;background:none;padding:5px 0;border-radius:4px;cursor:pointer;font:inherit}
+.dp-grid button:hover{background:var(--accent-weak)}
+.dp-grid button.sel{background:var(--accent);color:#fff}
+.dp-grid button:disabled{color:#c3c8d0;cursor:not-allowed;background:none}
+/* upload */
+.drop{border:2px dashed var(--rule);border-radius:8px;padding:22px;text-align:center;color:var(--mid)}
+.drop.over{border-color:var(--accent);background:var(--accent-weak)}
+.filepick{position:relative;overflow:hidden;display:inline-block}
+.filepick input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+table.t{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+table.t th,table.t td{border-bottom:1px solid var(--rule);padding:6px 8px;text-align:left;white-space:nowrap}
+table.t th{background:#f6f7fa;font-weight:600}
+table.t tr.bad td{background:var(--err-weak)}
+.tablewrap{overflow:auto;max-height:340px}
+ul.errs{margin:8px 0 0;padding-left:20px;color:var(--err);font-size:13px}
+ul.warns{margin:6px 0 0;padding-left:20px;color:var(--warn);font-size:13px}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:4px 12px;font-size:14px}
+.kv dt{color:var(--mid)}
+.kv dd{margin:0}
+.total{font-size:20px;font-weight:700}
+.modal-bg{position:fixed;inset:0;background:rgba(20,30,50,.45);display:none;align-items:center;justify-content:center;z-index:50}
+.modal-bg.show{display:flex}
+.modal{background:#fff;border-radius:8px;padding:22px 24px;max-width:420px;width:92%}
+.modal h3{margin:0 0 10px;font-size:17px}
+pre.log{background:#0f1726;color:#cfe0ff;border-radius:6px;padding:12px;font-size:12px;max-height:260px;overflow:auto;white-space:pre-wrap}
+details summary{cursor:pointer;color:var(--mid);font-size:13px}
+@media (max-width:720px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>測試投保系統（Mock）｜旅平險 B2B 投保作業</h1>
+  <div class="who" id="whoBox" hidden>
+    <span>使用者：<b id="whoName"></b></span>
+    <span>登入剩餘：<b id="sessLeft">--:--</b></span>
+    <button type="button" id="logoutBtn">登出</button>
+  </div>
+</header>
+<div class="mockbar">這是 SUPER 8 內部測試用的模擬網站，不是任何保險公司的真實系統；資料只存在這個瀏覽器（與可選的本機 server），保費為假費率。</div>
+
+<main>
+  <!-- ========== 登入 ========== -->
+  <section class="card" id="loginCard" hidden>
+    <h2>業務員登入</h2>
+    <form id="loginForm" autocomplete="off" novalidate>
+      <div style="margin-bottom:12px">
+        <label class="f" for="account">帳號 <span class="req">*</span></label>
+        <input type="text" id="account" name="account" placeholder="請輸入帳號">
+      </div>
+      <div style="margin-bottom:12px">
+        <label class="f" for="password">密碼 <span class="req">*</span></label>
+        <input type="password" id="password" name="password" placeholder="請輸入密碼">
+      </div>
+      <div id="captchaBox" style="margin-bottom:12px">
+        <label class="f" for="captcha">圖形驗證碼 <span class="req">*</span></label>
+        <div class="captcha">
+          <input type="text" id="captcha" name="captcha" maxlength="4" placeholder="請輸入圖中 4 碼" style="flex:1">
+          <canvas id="captchaImg" width="110" height="40" aria-label="圖形驗證碼圖片"></canvas>
+          <button type="button" class="btn sec" id="captchaRefresh" title="換一張">↻</button>
+        </div>
+      </div>
+      <button type="submit" class="btn" id="loginBtn">登入</button>
+      <div class="msg err" id="loginMsg"></div>
+    </form>
+
+    <form id="otpForm" autocomplete="off" novalidate hidden>
+      <p style="margin-top:0">已發送 6 位數簡訊驗證碼（OTP）到您登記的手機，請於 <b id="otpLeft">05:00</b> 內輸入。</p>
+      <label class="f" for="otp">簡訊驗證碼 <span class="req">*</span></label>
+      <input type="text" id="otp" name="otp" inputmode="numeric" maxlength="6" placeholder="6 位數字">
+      <div class="actions">
+        <button type="submit" class="btn" id="otpBtn">驗證並登入</button>
+        <button type="button" class="btn sec" id="otpResend">重新發送</button>
+      </div>
+      <div class="msg err" id="otpMsg"></div>
+      <div class="sms" id="smsSim">📱 模擬簡訊（測試用，真實系統會發到客戶手機）：您的驗證碼為 <b id="smsCode"></b></div>
+    </form>
+  </section>
+
+  <!-- ========== 作業區 ========== -->
+  <div id="appArea" hidden>
+    <!-- Step 1 表頭 -->
+    <section class="card" id="step1">
+      <h2><span class="n">1</span>投保表頭資料</h2>
+      <div class="row" style="margin:-4px 0 12px;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn sec" id="headerXlsx">下載表頭資料範例（xlsx）</button>
+        <button type="button" class="btn sec" id="headerJson">表頭範例（JSON）</button>
+        <span class="hint">搭配第 2 步的「範例名冊」使用，兩份檔案的日期、國家、航班一致。</span>
+      </div>
+      <form id="headerForm" autocomplete="off" novalidate>
+        <div class="grid">
+          <div>
+            <label class="f">通路 <span class="req">*</span></label>
+            <div class="combo" id="channelCombo" data-name="channel" data-placeholder="請選擇通路"></div>
+          </div>
+          <div>
+            <label class="f">專案類別 <span class="req">*</span></label>
+            <div class="row" style="min-height:40px">
+              <label><input type="radio" name="projectType" value="海外" id="ptOverseas"> 海外</label>
+              <label><input type="radio" name="projectType" value="國內" id="ptDomestic"> 國內</label>
+            </div>
+          </div>
+          <div class="full">
+            <label class="f">旅遊國家／地區（可複選） <span class="req">*</span></label>
+            <div class="combo" id="countryCombo" data-name="countries" data-multi="1" data-placeholder="請先選專案類別，再搜尋國家"></div>
+          </div>
+          <div>
+            <label class="f">去程航班 <span class="req">*</span></label>
+            <div class="combo" id="outFlightCombo" data-name="outFlight" data-free="1" data-placeholder="搜尋航班號或目的地"></div>
+          </div>
+          <div>
+            <label class="f">回程航班 <span class="req">*</span></label>
+            <div class="combo" id="inFlightCombo" data-name="inFlight" data-free="1" data-placeholder="搜尋航班號或出發地"></div>
+          </div>
+          <div>
+            <label class="f" for="departDate">出發日期 <span class="req">*</span></label>
+            <div class="dp" id="departDp"><input type="text" id="departDate" name="departDate" placeholder="點選日期" readonly></div>
+          </div>
+          <div>
+            <label class="f" for="returnDate">回程日期（飛機抵台日） <span class="req">*</span></label>
+            <div class="dp" id="returnDp"><input type="text" id="returnDate" name="returnDate" placeholder="點選日期" readonly></div>
+          </div>
+          <div>
+            <label class="f" for="returnHour">飛機抵台時間 <span class="req">*</span></label>
+            <div class="row">
+              <select id="returnHour" name="returnHour" style="width:90px"></select> 時
+              <select id="returnMinute" name="returnMinute" style="width:90px"></select> 分
+            </div>
+          </div>
+          <div>
+            <label class="f" for="days">保險天數</label>
+            <input type="text" id="days" name="days" readonly placeholder="自動計算">
+          </div>
+          <div>
+            <label class="f" for="repPhone">代表人連絡電話 <span class="req">*</span></label>
+            <input type="tel" id="repPhone" name="repPhone" placeholder="例：0912345678 或 02-23456789">
+          </div>
+          <div>
+            <label class="f" for="repAddress">代表人通訊地址 <span class="req">*</span></label>
+            <input type="text" id="repAddress" name="repAddress" placeholder="縣市、區、路、號">
+          </div>
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn" id="headerNext">下一步：名冊匯入</button>
+        </div>
+        <div class="msg err" id="headerMsg"></div>
+      </form>
+    </section>
+
+    <!-- Step 2 名冊 -->
+    <section class="card locked" id="step2">
+      <h2><span class="n">2</span>名冊匯入</h2>
+      <p class="hint" style="margin-top:0">接受 .xlsx 或 .csv。系統會找含英文欄位代碼（insuredId 等）的那一列當欄位列，往下讀到空白列為止。</p>
+      <div class="drop" id="dropZone">
+        <div>把名冊檔拖到這裡，或</div>
+        <div style="margin-top:8px">
+          <span class="filepick btn sec">選擇檔案<input type="file" id="rosterFile" name="rosterFile" accept=".xlsx,.csv"></span>
+          <button type="button" class="btn" id="sampleXlsx">下載範例名冊（xlsx，5 位，可直接匯入）</button>
+          <button type="button" class="btn sec" id="sampleCsv">範例名冊（CSV）</button>
+          <button type="button" class="btn sec" id="tplDownload">空白範本（CSV）</button>
+        </div>
+        <div class="hint" id="fileName" style="margin-top:8px">尚未選擇檔案</div>
+        <div class="hint" style="margin-top:4px">範例名冊對應的表頭：專案類別「海外」、國家「日本」、航班 CI100／CI101、2027/01/20 出發、2027/01/25 回程（通路與抵台時間任選）。檔案裡「投保資訊」工作表也有這些值。</div>
+        <div class="hint" id="dlNote" style="margin-top:4px"></div>
+      </div>
+      <div class="msg" id="rosterMsg"></div>
+      <ul class="errs" id="rosterErrs"></ul>
+      <ul class="warns" id="rosterWarns"></ul>
+      <div class="tablewrap"><table class="t" id="rosterTable" hidden></table></div>
+      <div class="actions">
+        <button type="button" class="btn" id="importBtn" disabled>確認匯入名冊</button>
+      </div>
+    </section>
+
+    <!-- Step 3 存檔、保費 -->
+    <section class="card locked" id="step3">
+      <h2><span class="n">3</span>存檔與保費計算</h2>
+      <div class="actions" style="margin-top:0">
+        <button type="button" class="btn sec" id="saveBtn">存檔</button>
+        <button type="button" class="btn" id="calcBtn" disabled>保費計算</button>
+      </div>
+      <div class="msg" id="saveMsg"></div>
+      <div id="premiumBox" hidden>
+        <div class="tablewrap"><table class="t" id="premiumTable"></table></div>
+        <p>總保費（測試費率）：<span class="total" id="premiumTotal"></span></p>
+      </div>
+    </section>
+
+    <!-- Step 4 送出、下載 -->
+    <section class="card locked" id="step4">
+      <h2><span class="n">4</span>確認投保與文件下載</h2>
+      <label><input type="checkbox" id="confirmChk"> 我已核對表頭與名冊資料無誤</label>
+      <div class="actions">
+        <button type="button" class="btn" id="submitBtn" disabled>確認投保</button>
+      </div>
+      <div class="msg" id="submitMsg"></div>
+      <div id="resultBox" hidden>
+        <dl class="kv">
+          <dt>要保書號碼</dt><dd id="policyNo"></dd>
+          <dt>送出時間</dt><dd id="submittedAt"></dd>
+          <dt>被保險人數</dt><dd id="resultCount"></dd>
+          <dt>總保費</dt><dd id="resultPremium"></dd>
+        </dl>
+        <div class="actions">
+          <button type="button" class="btn sec" id="dlProposal">下載要保書</button>
+          <button type="button" class="btn sec" id="dlCert">下載投保證明</button>
+          <button type="button" class="btn sec" id="newCase">開始新的一件</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>送件紀錄（給驗證用，可看 agent 實際填了什麼）</summary>
+        <div class="actions"><button type="button" class="btn sec" id="clearLog">清除本機紀錄</button></div>
+        <pre class="log" id="submissionLog">（尚無紀錄）</pre>
+      </details>
+    </section>
+  </div>
+</main>
+
+<div class="modal-bg" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="modal">
+    <h3 id="confirmTitle">確定送出投保？</h3>
+    <p id="confirmText">送出後無法修改，請確認。</p>
+    <div class="actions">
+      <button type="button" class="btn" id="confirmOk">確定送出</button>
+      <button type="button" class="btn sec" id="confirmCancel">取消</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+// ---------------------------------------------------------------------------
+// 設定：網址參數可切換測試情境
+//   captcha=off      關掉圖形驗證碼
+//   otp=off          關掉簡訊 OTP
+//   otpcode=123456   固定 OTP（自動化測試用），預設每次隨機並顯示在模擬簡訊框
+//   sms=hide         不顯示模擬簡訊框（模擬真的要客戶本人看手機）
+//   ttl=1800         登入有效秒數（預設 1800），用來測 session 過期
+//   typing=1         日期欄位可直接打字（預設只能點日曆）
+//   slow=800         每個動作後的延遲毫秒，模擬慢速系統
+// ---------------------------------------------------------------------------
+const P = new URLSearchParams(location.search);
+const CFG = {
+  captcha: P.get('captcha') !== 'off',
+  otp: P.get('otp') !== 'off',
+  otpFixed: /^\d{6}$/.test(P.get('otpcode') || '') ? P.get('otpcode') : null,
+  showSms: P.get('sms') !== 'hide',
+  ttl: Math.max(30, parseInt(P.get('ttl') || '1800', 10) || 1800),
+  typing: P.get('typing') === '1',
+  slow: Math.min(10000, Math.max(0, parseInt(P.get('slow') || '0', 10) || 0)),
+};
+// 測試帳號（只在這個模擬站有效）
+const USERS = { demo: 'demo1234', agent01: 'orra-test' };
+
+// ---------- storage (artifact 或隱私模式可能不能用 localStorage) ----------
+const mem = {};
+const store = {
+  get(k){ try { const v = localStorage.getItem(k); return v == null ? (mem[k] ?? null) : JSON.parse(v); } catch { return mem[k] ?? null; } },
+  set(k,v){ mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k){ delete mem[k]; try { localStorage.removeItem(k); } catch {} },
+};
+const $ = (s, r=document) => r.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const slow = () => CFG.slow ? sleep(CFG.slow) : Promise.resolve();
+const pad = n => String(n).padStart(2,'0');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function showMsg(el, kind, text){ el.className = 'msg show ' + kind; el.textContent = text; }
+function hideMsg(el){ el.className = 'msg'; el.textContent=''; }
+
+// 狀態（也掛到 window.__mockins 讓自動化測試可以斷言）
+const state = { header: null, roster: null, rosterFile: null, draftId: null, premium: null, submission: null };
+window.__mockins = { state, CFG };
+
+// ========================= 登入 =========================
+let captchaText = '', otpCode = '', otpExp = 0, otpTimer = null, pendingUser = null;
+function drawCaptcha(){
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  captchaText = Array.from({length:4}, () => chars[Math.floor(Math.random()*chars.length)]).join('');
+  const c = $('#captchaImg'), g = c.getContext('2d');
+  g.clearRect(0,0,c.width,c.height); g.fillStyle = '#eef2f7'; g.fillRect(0,0,c.width,c.height);
+  for (let i=0;i<6;i++){ g.strokeStyle = `hsl(${Math.random()*360},40%,65%)`; g.beginPath(); g.moveTo(Math.random()*110,Math.random()*40); g.lineTo(Math.random()*110,Math.random()*40); g.stroke(); }
+  [...captchaText].forEach((ch,i) => { g.save(); g.translate(14+i*24, 28); g.rotate((Math.random()-.5)*.5); g.font = 'bold 22px monospace'; g.fillStyle = `hsl(${Math.random()*360},55%,30%)`; g.fillText(ch,0,0); g.restore(); });
+}
+function sendOtp(){
+  otpCode = CFG.otpFixed || String(Math.floor(100000 + Math.random()*900000));
+  otpExp = Date.now() + 5*60*1000;
+  $('#smsCode').textContent = otpCode;
+  $('#smsSim').hidden = !CFG.showSms;
+  clearInterval(otpTimer);
+  otpTimer = setInterval(() => {
+    const left = Math.max(0, otpExp - Date.now());
+    $('#otpLeft').textContent = `${pad(Math.floor(left/60000))}:${pad(Math.floor(left/1000)%60)}`;
+    if (!left) clearInterval(otpTimer);
+  }, 500);
+}
+function startSession(user){
+  store.set('mockins.session', { user, exp: Date.now() + CFG.ttl*1000 });
+  render();
+}
+function session(){
+  const s = store.get('mockins.session');
+  if (!s || s.exp < Date.now()) return null;
+  return s;
+}
+function requireSession(){
+  if (session()) return true;
+  store.del('mockins.session');
+  render('登入逾時，請重新登入。');
+  return false;
+}
+
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault(); hideMsg($('#loginMsg'));
+  await slow();
+  const acc = $('#account').value.trim(), pw = $('#password').value;
+  if (!acc || !pw) return showMsg($('#loginMsg'),'err','請輸入帳號與密碼。');
+  if (CFG.captcha && $('#captcha').value.trim().toUpperCase() !== captchaText){
+    drawCaptcha(); $('#captcha').value='';
+    return showMsg($('#loginMsg'),'err','圖形驗證碼錯誤，請重新輸入。');
+  }
+  if (USERS[acc] !== pw){
+    if (CFG.captcha){ drawCaptcha(); $('#captcha').value=''; }
+    return showMsg($('#loginMsg'),'err','帳號或密碼錯誤。');
+  }
+  if (!CFG.otp) return startSession(acc);
+  pendingUser = acc;
+  $('#loginForm').hidden = true; $('#otpForm').hidden = false; $('#otp').value='';
+  sendOtp(); $('#otp').focus();
+});
+$('#otpForm').addEventListener('submit', async e => {
+  e.preventDefault(); hideMsg($('#otpMsg'));
+  await slow();
+  if (Date.now() > otpExp) return showMsg($('#otpMsg'),'err','驗證碼已過期，請重新發送。');
+  if ($('#otp').value.trim() !== otpCode) return showMsg($('#otpMsg'),'err','驗證碼錯誤。');
+  clearInterval(otpTimer);
+  startSession(pendingUser);
+});
+$('#otpResend').addEventListener('click', sendOtp);
+$('#captchaRefresh').addEventListener('click', drawCaptcha);
+$('#logoutBtn').addEventListener('click', () => { store.del('mockins.session'); render(); });
+
+setInterval(() => {
+  const s = store.get('mockins.session');
+  if (!s) return;
+  const left = s.exp - Date.now();
+  if (left <= 0){ store.del('mockins.session'); render('登入逾時，請重新登入。'); return; }
+  $('#sessLeft').textContent = `${pad(Math.floor(left/60000))}:${pad(Math.floor(left/1000)%60)}`;
+}, 1000);
+
+function render(loginNotice){
+  const s = session();
+  $('#loginCard').hidden = !!s; $('#appArea').hidden = !s; $('#whoBox').hidden = !s;
+  if (s){ $('#whoName').textContent = s.user; return; }
+  $('#loginForm').hidden = false; $('#otpForm').hidden = true;
+  $('#captchaBox').hidden = !CFG.captcha;
+  if (CFG.captcha) drawCaptcha();
+  if (loginNotice) showMsg($('#loginMsg'),'info',loginNotice); else hideMsg($('#loginMsg'));
+}
+
+// ========================= 自訂下拉（帶搜尋框，非原生 select） =========================
+const CHANNELS = ['業務通路－台北一部','業務通路－台北二部','業務通路－桃園分處','業務通路－台中分處','業務通路－台南分處','業務通路－高雄分處','團體旅遊通路','網路直營'];
+const SCHENGEN = ['法國','德國','義大利','西班牙','荷蘭','瑞士','奧地利','捷克','希臘','葡萄牙','比利時'];
+const COUNTRIES_OVERSEAS = ['日本','韓國','泰國','越南','新加坡','馬來西亞','菲律賓','印尼','中國大陸','香港','澳門','美國','加拿大','英國','澳洲','紐西蘭','土耳其','埃及', ...SCHENGEN].map(n => SCHENGEN.includes(n) ? n + '（申根）' : n);
+const COUNTRIES_DOMESTIC = ['台灣本島','澎湖','金門','馬祖','綠島','蘭嶼','小琉球'];
+const FLIGHTS = [
+  ['CI100','台北桃園 → 東京成田'],['CI101','東京成田 → 台北桃園'],['BR198','台北桃園 → 東京成田'],['BR197','東京成田 → 台北桃園'],
+  ['CI160','台北桃園 → 首爾仁川'],['CI161','首爾仁川 → 台北桃園'],['BR867','台北桃園 → 曼谷'],['BR868','曼谷 → 台北桃園'],
+  ['CI751','台北桃園 → 新加坡'],['CI752','新加坡 → 台北桃園'],['BR87','台北桃園 → 巴黎'],['BR88','巴黎 → 台北桃園'],
+  ['CI61','台北桃園 → 法蘭克福'],['CI62','法蘭克福 → 台北桃園'],['BR12','台北桃園 → 洛杉磯'],['BR11','洛杉磯 → 台北桃園'],
+  ['JX800','台北桃園 → 東京成田'],['JX801','東京成田 → 台北桃園'],['AE781','台北松山 → 金門'],['AE782','金門 → 台北松山'],
+  ['B7631','台北松山 → 澎湖'],['B7632','澎湖 → 台北松山'],
+].map(([no, route]) => ({ value: no, label: `${no}　${route}` }));
+
+class Combo {
+  constructor(root, opts){
+    this.root = root; this.name = root.dataset.name; this.multi = !!root.dataset.multi; this.free = !!root.dataset.free;
+    this.placeholder = root.dataset.placeholder || '請選擇';
+    this.options = opts; this.values = [];
+    root.innerHTML = `<button type="button" class="combo-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" id="${this.name}Trigger"></button>
+      <input type="hidden" name="${this.name}">
+      <div class="combo-pop"><input type="text" class="combo-search" placeholder="搜尋…" aria-label="搜尋${this.name}"><ul class="combo-list" role="listbox"></ul></div>`;
+    this.trigger = root.querySelector('.combo-trigger'); this.hidden = root.querySelector('input[type=hidden]');
+    this.search = root.querySelector('.combo-search'); this.list = root.querySelector('.combo-list');
+    this.trigger.addEventListener('click', e => { if (e.target.classList.contains('x')) return; this.toggle(); });
+    this.search.addEventListener('input', () => this.renderList());
+    this.search.addEventListener('keydown', e => this.onKey(e));
+    document.addEventListener('mousedown', e => { if (!root.contains(e.target)) this.close(); });
+    this.renderTrigger();
+  }
+  setOptions(opts){ this.options = opts; this.values = this.values.filter(v => opts.some(o => o.value === v) || this.free); this.renderTrigger(); this.renderList(); }
+  toggle(){ this.root.classList.contains('open') ? this.close() : this.open(); }
+  open(){ document.querySelectorAll('.combo.open,.dp.open').forEach(el => el !== this.root && el.classList.remove('open'));
+    this.root.classList.add('open'); this.trigger.setAttribute('aria-expanded','true'); this.search.value=''; this.renderList(); setTimeout(() => this.search.focus(), 0); }
+  close(){ this.root.classList.remove('open'); this.trigger.setAttribute('aria-expanded','false'); }
+  filtered(){ const q = this.search.value.trim().toLowerCase(); return this.options.filter(o => !q || o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q)); }
+  renderList(){
+    const items = this.filtered(); const q = this.search.value.trim();
+    let html = items.map((o,i) => `<li role="option" data-value="${esc(o.value)}" aria-selected="${this.values.includes(o.value)}" class="${i===0?'active':''}">${esc(o.label)}</li>`).join('');
+    if (!items.length) html = this.free && q ? `<li role="option" data-value="${esc(q.toUpperCase())}" data-free="1" class="active">使用「${esc(q.toUpperCase())}」（清單中沒有的航班）</li>` : `<li class="empty">${this.options.length ? '查無符合的選項' : '請先選擇專案類別'}</li>`;
+    this.list.innerHTML = html;
+    this.list.querySelectorAll('li[role=option]').forEach(li => li.addEventListener('click', () => this.pick(li.dataset.value)));
+  }
+  onKey(e){
+    const lis = [...this.list.querySelectorAll('li[role=option]')]; let i = lis.findIndex(l => l.classList.contains('active'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if (!lis.length) return; lis[i]?.classList.remove('active'); i = (i + (e.key==='ArrowDown'?1:-1) + lis.length) % lis.length; lis[i].classList.add('active'); lis[i].scrollIntoView({block:'nearest'}); }
+    else if (e.key === 'Enter'){ e.preventDefault(); if (lis[i]) this.pick(lis[i].dataset.value); }
+    else if (e.key === 'Escape'){ this.close(); this.trigger.focus(); }
+  }
+  async pick(v){
+    await slow();
+    if (this.multi){ this.values = this.values.includes(v) ? this.values.filter(x => x !== v) : [...this.values, v]; this.renderTrigger(); this.renderList(); }
+    else { this.values = [v]; this.renderTrigger(); this.close(); }
+    this.root.dispatchEvent(new CustomEvent('change', {bubbles:true}));
+  }
+  remove(v){ this.values = this.values.filter(x => x !== v); this.renderTrigger(); this.root.dispatchEvent(new CustomEvent('change',{bubbles:true})); }
+  labelOf(v){ return (this.options.find(o => o.value === v) || {label:v}).label; }
+  renderTrigger(){
+    this.hidden.value = this.multi ? this.values.join(',') : (this.values[0] || '');
+    if (!this.values.length){ this.trigger.innerHTML = `<span class="ph">${esc(this.placeholder)}</span>`; return; }
+    this.trigger.innerHTML = this.multi
+      ? `<span class="chips">${this.values.map(v => `<span class="chip">${esc(this.labelOf(v))}<span class="x" role="button" aria-label="移除 ${esc(v)}" data-v="${esc(v)}">×</span></span>`).join('')}</span>`
+      : esc(this.labelOf(this.values[0]));
+    this.trigger.querySelectorAll('.x').forEach(x => x.addEventListener('click', e => { e.stopPropagation(); this.remove(x.dataset.v); }));
+  }
+  get value(){ return this.multi ? [...this.values] : (this.values[0] || ''); }
+  reset(){ this.values = []; this.renderTrigger(); }
+}
+const toOpts = arr => arr.map(x => ({value:x, label:x}));
+const combos = {
+  channel: new Combo($('#channelCombo'), toOpts(CHANNELS)),
+  countries: new Combo($('#countryCombo'), []),
+  outFlight: new Combo($('#outFlightCombo'), FLIGHTS),
+  inFlight: new Combo($('#inFlightCombo'), FLIGHTS),
+};
+document.querySelectorAll('input[name=projectType]').forEach(r => r.addEventListener('change', () => {
+  combos.countries.setOptions(toOpts(r.value === '海外' ? COUNTRIES_OVERSEAS : COUNTRIES_DOMESTIC));
+}));
+
+// ========================= 日期選擇器（非原生） =========================
+class DatePicker {
+  constructor(root){
+    this.root = root; this.input = root.querySelector('input'); this.value = null;
+    const t = new Date(); this.view = new Date(t.getFullYear(), t.getMonth(), 1);
+    if (CFG.typing){ this.input.readOnly = false; this.input.placeholder = 'YYYY/MM/DD 或點選'; this.input.addEventListener('change', () => this.parseTyped()); }
+    this.pop = document.createElement('div'); this.pop.className = 'dp-pop'; this.pop.setAttribute('role','dialog'); root.appendChild(this.pop);
+    this.input.addEventListener('click', () => this.open());
+    document.addEventListener('mousedown', e => { if (!root.contains(e.target)) root.classList.remove('open'); });
+  }
+  parseTyped(){ const m = this.input.value.trim().match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/); if (m){ this.set(new Date(+m[1], +m[2]-1, +m[3])); } else if (this.input.value) { this.input.value=''; this.value=null; } }
+  open(){ document.querySelectorAll('.combo.open,.dp.open').forEach(el => el.classList.remove('open')); if (this.value) this.view = new Date(this.value.getFullYear(), this.value.getMonth(), 1); this.root.classList.add('open'); this.draw(); }
+  draw(){
+    const y = this.view.getFullYear(), m = this.view.getMonth();
+    const first = new Date(y, m, 1).getDay(), dim = new Date(y, m+1, 0).getDate();
+    const today = new Date(); today.setHours(0,0,0,0);
+    let cells = ['日','一','二','三','四','五','六'].map(d => `<div class="wd">${d}</div>`).join('');
+    for (let i=0;i<first;i++) cells += '<div></div>';
+    for (let d=1; d<=dim; d++){
+      const dt = new Date(y,m,d); const iso = `${y}-${pad(m+1)}-${pad(d)}`;
+      const sel = this.value && +this.value === +dt;
+      cells += `<button type="button" data-d="${d}" aria-label="${iso}" class="${sel?'sel':''}" ${dt < today ? 'disabled' : ''}>${d}</button>`;
+    }
+    this.pop.innerHTML = `<div class="dp-head"><button type="button" class="prev" aria-label="上個月">‹</button><b>${y} 年 ${m+1} 月</b><button type="button" class="next" aria-label="下個月">›</button></div><div class="dp-grid">${cells}</div>`;
+    this.pop.querySelector('.prev').onclick = () => { this.view = new Date(y, m-1, 1); this.draw(); };
+    this.pop.querySelector('.next').onclick = () => { this.view = new Date(y, m+1, 1); this.draw(); };
+    this.pop.querySelectorAll('button[data-d]').forEach(b => b.onclick = async () => { await slow(); this.set(new Date(y, m, +b.dataset.d)); this.root.classList.remove('open'); });
+  }
+  set(d){ this.value = d; this.input.value = `${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())}`; this.input.dispatchEvent(new Event('change',{bubbles:true})); this.root.dispatchEvent(new CustomEvent('picked',{bubbles:true})); }
+  reset(){ this.value = null; this.input.value = ''; }
+}
+const dps = { depart: new DatePicker($('#departDp')), ret: new DatePicker($('#returnDp')) };
+function calcDays(){
+  const a = dps.depart.value, b = dps.ret.value;
+  $('#days').value = a && b && b >= a ? String(Math.round((b - a)/86400000) + 1) : '';
+}
+$('#departDp').addEventListener('picked', calcDays); $('#returnDp').addEventListener('picked', calcDays);
+$('#returnHour').innerHTML = '<option value="">--</option>' + Array.from({length:24},(_,i)=>`<option>${pad(i)}</option>`).join('');
+$('#returnMinute').innerHTML = '<option value="">--</option>' + Array.from({length:12},(_,i)=>`<option>${pad(i*5)}</option>`).join('');
+
+// ========================= Step 1 表頭驗證 =========================
+function readHeader(){
+  return {
+    channel: combos.channel.value,
+    projectType: (document.querySelector('input[name=projectType]:checked') || {}).value || '',
+    countries: combos.countries.value,
+    outFlight: combos.outFlight.value,
+    inFlight: combos.inFlight.value,
+    departDate: $('#departDate').value,
+    returnDate: $('#returnDate').value,
+    returnTime: $('#returnHour').value && $('#returnMinute').value ? `${$('#returnHour').value}:${$('#returnMinute').value}` : '',
+    days: $('#days').value ? +$('#days').value : null,
+    repPhone: $('#repPhone').value.trim(),
+    repAddress: $('#repAddress').value.trim(),
+  };
+}
+$('#headerForm').addEventListener('submit', async e => {
+  e.preventDefault(); if (!requireSession()) return; hideMsg($('#headerMsg')); await slow();
+  const h = readHeader(); const errs = [];
+  if (!h.channel) errs.push('請選擇通路');
+  if (!h.projectType) errs.push('請選擇專案類別');
+  if (!h.countries.length) errs.push('請選擇旅遊國家／地區');
+  if (!h.outFlight) errs.push('請選擇去程航班');
+  if (!h.inFlight) errs.push('請選擇回程航班');
+  if (!h.departDate) errs.push('請選擇出發日期');
+  if (!h.returnDate) errs.push('請選擇回程日期');
+  if (h.departDate && h.returnDate && !h.days) errs.push('回程日期不可早於出發日期');
+  if (h.days && h.days > 180) errs.push('保險天數不可超過 180 天');
+  if (!h.returnTime) errs.push('請選擇飛機抵台時間');
+  if (!/^(09\d{8}|0\d{1,2}-?\d{6,8})$/.test(h.repPhone)) errs.push('代表人連絡電話格式不正確');
+  if (h.repAddress.length < 6) errs.push('請填寫完整的代表人通訊地址');
+  if (errs.length) return showMsg($('#headerMsg'),'err', errs.join('；') + '。');
+  state.header = h;
+  showMsg($('#headerMsg'),'ok','表頭資料已確認，請繼續匯入名冊。');
+  $('#step2').classList.remove('locked'); $('#step2').scrollIntoView({behavior:'smooth'});
+  if (state.roster) validateRoster();
+});
+
+// ========================= Step 2 名冊解析 =========================
+const KEYS = ['insuredPerType','insuredId','insuredName','insuredRelationship','insuredRelOther','insuredBirth','insuredSex','insuredJob',
+  'beneficiaryName_1','beneficiaryId_1','beneficiaryRelationship_1','beneficiaryName_2','beneficiaryId_2','beneficiaryRelationship_2',
+  'beneficiaryName_3','beneficiaryId_3','beneficiaryRelationship_3','beneficiaryName_4','beneficiaryId_4','beneficiaryRelationship_4',
+  'beneficiaryName_5','beneficiaryId_5','beneficiaryRelationship_5','beneficiaryAssignType','amountAccident','amount15Died','amountMedical',
+  'tiInsuredFlag','tiInsuredName','tiInsuredAmount','medicalInsuredFlag','medicalInsuredName','medicalInsuredAmount','disabilityFlag',
+  'printEnglishProofFlag','insuredEname','passport'];
+const HEADERS_ZH = ['身份別','被保險人ID/護照字號','被保險人姓名','與要保人關係','關係說明','出生日期(民國年)','性別','職業類別',
+  '受益人姓名(一)','受益人ID(一)','受益人關係(一)','受益人姓名(二)','受益人ID(二)','受益人關係(二)','受益人姓名(三)','受益人ID(三)','受益人關係(三)',
+  '受益人姓名(四)','受益人ID(四)','受益人關係(四)','受益人姓名(五)','受益人ID(五)','受益人關係(五)','受益人分配方式','傷害保額(萬)','喪葬慰問金','附加醫療',
+  '是否投保他家旅平險','他家保險公司','他家保額(萬)','他家實支實付(免填)','他家實支實付公司(免填)','他家實支實付保額(免填)','身障手冊','列印英文證明','英文名字','護照號碼'];
+
+// ---- 最小 xlsx 讀取器（不依賴外部套件；用瀏覽器內建 DecompressionStream） ----
+async function inflateRaw(bytes){
+  if (typeof DecompressionStream === 'undefined') throw new Error('這個瀏覽器不支援 DecompressionStream，請改傳 CSV。');
+  const ds = new DecompressionStream('deflate-raw');
+  const buf = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer();
+  return new Uint8Array(buf);
+}
+async function unzip(ab){
+  const u8 = new Uint8Array(ab), dv = new DataView(ab), files = {};
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
+  if (eocd < 0) throw new Error('不是有效的 xlsx（zip）檔案。');
+  let p = dv.getUint32(eocd + 16, true); const n = dv.getUint16(eocd + 10, true);
+  const dec = new TextDecoder();
+  for (let k = 0; k < n; k++){
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p+10,true), csize = dv.getUint32(p+20,true), nl = dv.getUint16(p+28,true), xl = dv.getUint16(p+30,true), cl = dv.getUint16(p+32,true), lho = dv.getUint32(p+42,true);
+    const name = dec.decode(u8.subarray(p+46, p+46+nl));
+    files[name] = { method, csize, lho };
+    p += 46 + nl + xl + cl;
+  }
+  return { names: Object.keys(files), async text(name){
+    const f = files[name]; if (!f) return null;
+    const lnl = dv.getUint16(f.lho+26,true), lxl = dv.getUint16(f.lho+28,true), start = f.lho + 30 + lnl + lxl;
+    const raw = u8.subarray(start, start + f.csize);
+    return dec.decode(f.method === 0 ? raw : await inflateRaw(raw));
+  }};
+}
+const xml = s => new DOMParser().parseFromString(s, 'application/xml');
+const tags = (node, name) => [...node.getElementsByTagNameNS('*', name)];
+const colIdx = ref => { const m = ref.match(/^[A-Z]+/)[0]; let n = 0; for (const c of m) n = n*26 + c.charCodeAt(0) - 64; return n - 1; };
+async function readXlsx(ab){
+  const z = await unzip(ab);
+  const shared = []; const ss = await z.text('xl/sharedStrings.xml');
+  if (ss) tags(xml(ss), 'si').forEach(si => shared.push(tags(si,'t').map(t => t.textContent).join('')));
+  const wb = xml(await z.text('xl/workbook.xml'));
+  const rels = xml(await z.text('xl/_rels/workbook.xml.rels'));
+  const relMap = {}; tags(rels,'Relationship').forEach(r => relMap[r.getAttribute('Id')] = r.getAttribute('Target'));
+  const sheets = [];
+  for (const s of tags(wb,'sheet')){
+    const rid = s.getAttribute('r:id') || s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+    let target = relMap[rid] || ''; target = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//,'');
+    const doc = xml(await z.text(target) || '<x/>'); const rows = [];
+    tags(doc,'row').forEach(r => {
+      const ri = +r.getAttribute('r') - 1; const row = rows[ri] = [];
+      tags(r,'c').forEach(c => {
+        const t = c.getAttribute('t'), v = tags(c,'v')[0], ci = colIdx(c.getAttribute('r'));
+        let val = '';
+        if (t === 's') val = shared[+v?.textContent] ?? '';
+        else if (t === 'inlineStr') val = tags(c,'t').map(x => x.textContent).join('');
+        else if (v) val = v.textContent;
+        row[ci] = { val: String(val), isNum: !t || t === 'n', formula: tags(c,'f').length > 0 };
+      });
+    });
+    sheets.push({ name: s.getAttribute('name'), rows });
+  }
+  return sheets;
+}
+function parseCsv(text){
+  const rows = []; let row = [], cur = '', q = false;
+  text = text.replace(/^﻿/, '');
+  for (let i = 0; i < text.length; i++){
+    const ch = text[i];
+    if (q){ if (ch === '"'){ if (text[i+1] === '"'){ cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ','){ row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r'){ if (ch === '\r' && text[i+1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += ch;
+  }
+  if (cur || row.length){ row.push(cur); rows.push(row); }
+  return [{ name: 'CSV', rows: rows.map(r => r.map(v => ({ val: v, isNum: false, formula: false }))) }];
+}
+// 找欄位列：含 insuredId 的那一列；沒有的話找中文標題列（第一格以「身份別」開頭），用固定欄位順序
+function extractRoster(sheets){
+  for (const sh of sheets){
+    for (let r = 0; r < sh.rows.length; r++){
+      const cells = (sh.rows[r] || []).map(c => (c?.val || '').trim());
+      let map = null;
+      if (cells.includes('insuredId')) map = Object.fromEntries(cells.map((k,i) => [k,i]).filter(([k]) => KEYS.includes(k)));
+      else if ((cells[0] || '').startsWith('身份別')){
+        const next = (sh.rows[r+1] || []).map(c => (c?.val || '').trim());
+        if (next.includes('insuredId')) continue; // 下一列才是英文 key，交給下一圈
+        map = Object.fromEntries(KEYS.map((k,i) => [k,i]));
+      }
+      if (!map) continue;
+      const people = [];
+      for (let i = r + 1; i < sh.rows.length; i++){
+        const row = sh.rows[i] || [];
+        const rec = { _row: i + 1 }; const raw = {};
+        for (const k of KEYS){ const c = map[k] != null ? row[map[k]] : null; rec[k] = c ? c.val.trim() : ''; raw[k] = c; }
+        const anyVal = KEYS.some(k => rec[k] !== '');
+        if (!anyVal) continue;
+        rec._raw = raw; people.push(rec);
+      }
+      return { sheet: sh.name, headerRow: r + 1, people };
+    }
+  }
+  return null;
+}
+// ---- 驗證規則（測試站自訂，與真實系統不一定相同） ----
+const ID_LETTER = {A:10,B:11,C:12,D:13,E:14,F:15,G:16,H:17,I:34,J:18,K:19,L:20,M:21,N:22,O:35,P:23,Q:24,R:25,S:26,T:27,U:28,V:29,W:32,X:30,Y:31,Z:33};
+function twIdOk(id){
+  if (!/^[A-Z][1289]\d{8}$/.test(id)) return false;
+  const n = ID_LETTER[id[0]]; let sum = Math.floor(n/10) + (n%10)*9;
+  for (let i = 1; i <= 8; i++) sum += +id[i] * (9 - i);
+  return (sum + +id[9]) % 10 === 0;
+}
+function rocToDate(s){
+  const m = s.match(/^(\d{2,3})\/(\d{1,2})\/(\d{1,2})$/); if (!m) return null;
+  const d = new Date(+m[1] + 1911, +m[2]-1, +m[3]);
+  return d.getMonth() === +m[2]-1 ? d : null;
+}
+function validateRoster(){
+  const errs = [], warns = []; const ppl = state.roster?.people || [];
+  const h = state.header; const schengen = (h?.countries || []).some(c => c.includes('申根'));
+  const depart = dps.depart.value;
+  const ids = new Set();
+  const E = (p, col, text) => { errs.push(`第 ${p._row} 列 ${col}：${text}`); p._bad = true; };
+  if (!ppl.length) errs.push('名冊沒有任何被保險人資料。');
+  ppl.forEach(p => {
+    p._bad = false;
+    if (p.insuredId === '0' && (p.insuredName === '0' || !p.insuredName)) { E(p,'整列','疑似空白列（公式帶出 0），請刪除多餘的列'); return; }
+    if (!['1','2'].includes(p.insuredPerType)) E(p,'身份別','只能填 1 或 2');
+    if (p.insuredPerType === '1' && !twIdOk(p.insuredId)) E(p,'被保險人ID','身分證／居留證字號格式或檢查碼錯誤');
+    if (p.insuredPerType === '2' && !p.insuredId) E(p,'被保險人ID','外國人請填護照字號');
+    if (p.insuredId){ if (ids.has(p.insuredId)) E(p,'被保險人ID','與前面的列重複'); ids.add(p.insuredId); }
+    if (!p.insuredName) E(p,'被保險人姓名','必填');
+    if (!/^0[1-8]$/.test(p.insuredRelationship)) E(p,'與要保人關係','需為 01–08（兩位數字文字）');
+    if (p.insuredRelationship === '08' && !p.insuredRelOther) E(p,'關係說明','關係為 08 其他時必填');
+    const raw = p._raw.insuredBirth;
+    const bd = rocToDate(p.insuredBirth);
+    if (!bd) E(p,'出生日期', raw?.isNum && raw.val ? '收到數字（可能是 Excel 日期格式），請改成民國年文字，例：070/01/03' : '需為民國年 YYY/MM/DD，例：070/01/03');
+    else if (depart){ const age = (depart - bd) / (365.25*86400000); if (age > 85) E(p,'出生日期','超過承保年齡 85 歲（測試規則）'); if (age < 0) E(p,'出生日期','晚於出發日期'); }
+    if (!['1','2'].includes(p.insuredSex)) E(p,'性別','只能填 1 或 2');
+    else if (p.insuredPerType === '1' && twIdOk(p.insuredId) && p.insuredId[1] !== p.insuredSex && /[12]/.test(p.insuredId[1])) warns.push(`第 ${p._row} 列 性別：與身分證第 2 碼不一致，請確認`);
+    if (!['1','2','3','5'].includes(p.insuredJob)) E(p,'職業類別','只能填 1、2、3、5');
+    for (let b = 1; b <= 5; b++){
+      const rel = p['beneficiaryRelationship_'+b], nm = p['beneficiaryName_'+b], bid = p['beneficiaryId_'+b];
+      if (b === 1 && !rel) E(p,'受益人關係(一)','必填（法定繼承人填 01）');
+      if (rel && !/^0[1-7]$/.test(rel)) E(p,`受益人關係(${b})`,'需為 01–07');
+      if (rel && rel !== '01' && (!nm || !bid)) E(p,`受益人(${b})`,'非法定繼承人時需填姓名與 ID');
+      if (!rel && (nm || bid)) E(p,`受益人關係(${b})`,'有填受益人姓名或 ID 時必填');
+    }
+    const nonLegal = [1,2,3,4,5].some(b => p['beneficiaryRelationship_'+b] && p['beneficiaryRelationship_'+b] !== '01');
+    if (nonLegal && !['R','S'].includes(p.beneficiaryAssignType)) E(p,'受益人分配方式','受益人非法定繼承人時需填 R 或 S');
+    const amt = Number(p.amountAccident);
+    if (!p.amountAccident || !Number.isFinite(amt) || amt <= 0) E(p,'傷害保額','需為大於 0 的數字（單位：萬元）');
+    else if (amt > 1500) E(p,'傷害保額','超過單人上限 1500 萬（測試規則）');
+    if (p.amount15Died && !['1','2','3'].includes(p.amount15Died)) E(p,'喪葬慰問金','只能填 1、2、3');
+    if (!/^[1-7]$/.test(p.amountMedical)) E(p,'附加醫療','只能填 1–7');
+    if (p.amountMedical === '5' && !schengen) E(p,'附加醫療','150 萬（代碼 5）限申根國家，表頭沒有選申根國家');
+    if (!['Y','N'].includes(p.tiInsuredFlag)) E(p,'是否投保他家旅平險','只能填 Y 或 N');
+    if (p.tiInsuredFlag === 'Y' && (!p.tiInsuredName || !p.tiInsuredAmount)) E(p,'他家旅平險','選 Y 時需填保險公司與保額');
+    if (!['Y','N'].includes(p.disabilityFlag)) E(p,'身障手冊','只能填 Y 或 N');
+    if (!['Y','N'].includes(p.printEnglishProofFlag)) E(p,'列印英文證明','只能填 Y 或 N');
+    if (p.printEnglishProofFlag === 'Y' && (!p.insuredEname || !p.passport)) E(p,'英文證明','選 Y 時需填英文名字與護照號碼');
+    if (p.insuredEname && !/^[A-Z ,.'-]+$/.test(p.insuredEname)) E(p,'英文名字','需為大寫英文，例：WANG, XIAO-MING');
+  });
+  if (!h) warns.push('尚未確認表頭資料；附加醫療與年齡規則會在表頭確認後重新檢查。');
+  state.roster.errors = errs; state.roster.warnings = warns;
+  $('#rosterErrs').innerHTML = errs.slice(0, 50).map(e => `<li>${esc(e)}</li>`).join('') + (errs.length > 50 ? `<li>…另有 ${errs.length - 50} 項錯誤</li>` : '');
+  $('#rosterWarns').innerHTML = warns.map(w => `<li>${esc(w)}</li>`).join('');
+  const cols = ['insuredPerType','insuredId','insuredName','insuredRelationship','insuredBirth','insuredSex','insuredJob','beneficiaryRelationship_1','amountAccident','amountMedical','printEnglishProofFlag'];
+  const zh = c => HEADERS_ZH[KEYS.indexOf(c)];
+  $('#rosterTable').hidden = !ppl.length;
+  $('#rosterTable').innerHTML = `<thead><tr><th>列</th>${cols.map(c => `<th>${esc(zh(c))}</th>`).join('')}</tr></thead><tbody>${ppl.map(p => `<tr class="${p._bad?'bad':''}"><td>${p._row}</td>${cols.map(c => `<td>${esc(p[c])}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  const ok = !errs.length && ppl.length;
+  showMsg($('#rosterMsg'), ok ? 'ok' : 'err', ok ? `讀到 ${ppl.length} 位被保險人（工作表「${state.roster.sheet}」第 ${state.roster.headerRow} 列為欄位列），檢查通過。` : `讀到 ${ppl.length} 筆，有 ${errs.length} 項錯誤，請修正後重新上傳。`);
+  $('#importBtn').disabled = !(ok && state.header);
+}
+async function handleFile(file){
+  if (!requireSession()) return;
+  state.roster = null; state.rosterFile = null; $('#importBtn').disabled = true; $('#rosterErrs').innerHTML=''; $('#rosterWarns').innerHTML=''; $('#rosterTable').hidden = true;
+  $('#fileName').textContent = `${file.name}（${Math.round(file.size/1024)} KB）`;
+  showMsg($('#rosterMsg'),'info','讀取中…'); await slow();
+  try {
+    if (file.size > 5*1024*1024) throw new Error('檔案超過 5 MB。');
+    const isCsv = /\.csv$/i.test(file.name);
+    const sheets = isCsv ? parseCsv(await file.text()) : await readXlsx(await file.arrayBuffer());
+    const r = extractRoster(sheets);
+    if (!r) throw new Error('找不到欄位列（需含 insuredId 等英文欄位代碼，或第一欄為「身份別」的標題列）。');
+    state.roster = r; state.rosterFile = { name: file.name, size: file.size, type: file.type };
+    validateRoster();
+  } catch (err) { showMsg($('#rosterMsg'),'err','無法讀取名冊：' + err.message); }
+}
+$('#rosterFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) handleFile(f); e.target.value = ''; });
+const dz = $('#dropZone');
+['dragenter','dragover'].forEach(t => dz.addEventListener(t, e => { e.preventDefault(); dz.classList.add('over'); }));
+['dragleave','drop'].forEach(t => dz.addEventListener(t, e => { e.preventDefault(); dz.classList.remove('over'); }));
+dz.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) handleFile(f); });
+// 下載：在 claude.ai 預覽頁要走 downloads capability；自己開的站用一般 <a download>
+let dlCap = null;
+setTimeout(() => {
+  try { if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(c => { dlCap = c; }, () => {}); } catch {}
+}, 0);
+async function download(name, data, type){
+  const body = typeof data === 'string' ? '﻿' + data : data;   // 文字檔加 BOM，Excel 開 CSV 才不會亂碼
+  if (dlCap){
+    try { await dlCap.save({ filename: name, data: new Blob([body], {type}) }); $('#dlNote').textContent = ''; return; }
+    catch (e) { if (e && e.code === 'declined') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], {type})); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+// 範例名冊：fixtures/roster-ok.xlsx 原檔（5 位假被保險人，身分證號依檢查碼規則產生）
+const SAMPLE_XLSX_B64 = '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';
+const sampleBytes = () => Uint8Array.from(atob(SAMPLE_XLSX_B64), c => c.charCodeAt(0));
+const csvCell = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g,'""')}"` : String(v);
+$('#tplDownload').addEventListener('click', () => download('名冊範本.csv', [HEADERS_ZH, KEYS].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n', 'text/csv'));
+$('#sampleXlsx').addEventListener('click', () => download('範例名冊_5位.xlsx', sampleBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
+// 表頭資料範例：fixtures/header-ok.xlsx 原檔與 header-ok.json（和範例名冊相容）
+const HEADER_XLSX_B64 = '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';
+const HEADER_JSON_TEXT = "{\n  \"channel\": \"業務通路－台北一部\",\n  \"projectType\": \"海外\",\n  \"countries\": [\n    \"日本\"\n  ],\n  \"outFlight\": \"CI100\",\n  \"inFlight\": \"CI101\",\n  \"departDate\": \"2027/01/20\",\n  \"returnDate\": \"2027/01/25\",\n  \"returnTime\": \"15:30\",\n  \"days\": 6,\n  \"repPhone\": \"0912345678\",\n  \"repAddress\": \"台北市信義區測試路 100 號 8 樓\",\n  \"_rosterFile\": \"roster-ok.xlsx\"\n}\n";
+$('#headerXlsx').addEventListener('click', () => download('表頭資料範例.xlsx', Uint8Array.from(atob(HEADER_XLSX_B64), c => c.charCodeAt(0)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
+$('#headerJson').addEventListener('click', () => download('表頭資料範例.json', new TextEncoder().encode(HEADER_JSON_TEXT), 'application/json'));
+// CSV 範例在載入時先組好，按下時直接存檔（不在點擊後再等待，避免瀏覽器擋下載）
+let sampleCsvText = '';
+readXlsx(sampleBytes().buffer).then(sh => {
+  const r = extractRoster(sh);
+  sampleCsvText = [KEYS, ...r.people.map(p => KEYS.map(k => p[k]))].map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}).catch(() => { $('#sampleCsv').disabled = true; });
+$('#sampleCsv').addEventListener('click', () => { if (sampleCsvText) download('範例名冊_5位.csv', sampleCsvText, 'text/csv'); });
+$('#importBtn').addEventListener('click', async () => {
+  if (!requireSession()) return; await slow();
+  state.roster.imported = true;
+  showMsg($('#rosterMsg'),'ok',`已匯入 ${state.roster.people.length} 位被保險人。`);
+  $('#importBtn').disabled = true; $('#step3').classList.remove('locked'); $('#step3').scrollIntoView({behavior:'smooth'});
+});
+
+// ========================= Step 3 存檔、保費 =========================
+const API = { ok: null };
+async function api(path, body){
+  if (API.ok === false) return null;
+  try {
+    const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: {'Content-Type':'application/json'}, body: body ? JSON.stringify(body) : undefined });
+    if (!r.ok) throw new Error(r.status); API.ok = true; return await r.json();
+  } catch { API.ok = false; return null; }
+}
+const cleanPeople = () => state.roster.people.map(p => Object.fromEntries(KEYS.map(k => [k, p[k]])));
+$('#saveBtn').addEventListener('click', async () => {
+  if (!requireSession()) return; await slow();
+  state.draftId = state.draftId || 'D' + Date.now().toString(36).toUpperCase();
+  const draft = { draftId: state.draftId, savedAt: new Date().toISOString(), header: state.header, people: cleanPeople() };
+  store.set('mockins.draft', draft); await api('api/drafts', draft);
+  showMsg($('#saveMsg'),'ok',`已存檔，暫存編號 ${state.draftId}${API.ok ? '（已同步到本機 server）' : ''}。`);
+  $('#calcBtn').disabled = false;
+});
+$('#calcBtn').addEventListener('click', async () => {
+  if (!requireSession()) return; showMsg($('#saveMsg'),'info','保費計算中…'); await sleep(600); await slow();
+  // 假費率：每萬元保額每日 0.6 元；附加醫療加成；喪葬慰問金加價。僅供測試。
+  const MED = {'1':1,'2':1.05,'3':1.08,'4':1.12,'5':1.3,'6':1.1,'7':1.15}; const FUN = {'':0,'1':0,'2':5,'3':40};
+  const days = state.header.days;
+  const lines = state.roster.people.map(p => ({ name: p.insuredName, id: p.insuredId, amount: +p.amountAccident, premium: Math.round(+p.amountAccident * 0.6 * days * MED[p.amountMedical] + (FUN[p.amount15Died] || 0)) }));
+  const total = lines.reduce((s,l) => s + l.premium, 0);
+  state.premium = { days, lines, total };
+  $('#premiumTable').innerHTML = `<thead><tr><th>姓名</th><th>ID</th><th>傷害保額(萬)</th><th>天數</th><th>保費(元)</th></tr></thead><tbody>${lines.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.id)}</td><td>${l.amount}</td><td>${days}</td><td>${l.premium.toLocaleString()}</td></tr>`).join('')}</tbody>`;
+  $('#premiumTotal').textContent = `NT$ ${total.toLocaleString()}`;
+  $('#premiumBox').hidden = false; showMsg($('#saveMsg'),'ok','保費計算完成。');
+  $('#step4').classList.remove('locked'); $('#step4').scrollIntoView({behavior:'smooth'});
+});
+
+// ========================= Step 4 送出、下載 =========================
+$('#confirmChk').addEventListener('change', e => { $('#submitBtn').disabled = !e.target.checked; });
+$('#submitBtn').addEventListener('click', () => {
+  if (!requireSession()) return;
+  $('#confirmText').textContent = `共 ${state.roster.people.length} 位被保險人，總保費 NT$ ${state.premium.total.toLocaleString()}，送出後無法修改。`;
+  $('#confirmModal').classList.add('show'); $('#confirmOk').focus();
+});
+$('#confirmCancel').addEventListener('click', () => $('#confirmModal').classList.remove('show'));
+$('#confirmOk').addEventListener('click', async () => {
+  $('#confirmModal').classList.remove('show');
+  if (!requireSession()) return;
+  showMsg($('#submitMsg'),'info','送出中…'); await sleep(800); await slow();
+  const d = new Date(); const roc = d.getFullYear() - 1911;
+  const policyNo = `TT${roc}${pad(d.getMonth()+1)}${pad(d.getDate())}${String(Math.floor(Math.random()*1e5)).padStart(5,'0')}`;
+  const sub = { policyNo, submittedAt: d.toISOString(), user: session()?.user, header: state.header, rosterFile: state.rosterFile, people: cleanPeople(), premium: state.premium };
+  state.submission = sub;
+  const log = store.get('mockins.submissions') || []; log.push(sub); store.set('mockins.submissions', log);
+  await api('api/submissions', sub);
+  $('#policyNo').textContent = policyNo; $('#submittedAt').textContent = d.toLocaleString('zh-TW');
+  $('#resultCount').textContent = `${sub.people.length} 位`; $('#resultPremium').textContent = `NT$ ${sub.premium.total.toLocaleString()}`;
+  $('#resultBox').hidden = false; $('#submitBtn').disabled = true; $('#confirmChk').disabled = true;
+  showMsg($('#submitMsg'),'ok',`投保完成，要保書號碼 ${policyNo}${API.ok ? '（送件紀錄已寫入本機 server）' : ''}。`);
+  renderLog();
+});
+function docHtml(title, sub, extra){
+  const h = sub.header;
+  return `<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><title>${esc(title)} ${esc(sub.policyNo)}</title>
+<body style="font-family:sans-serif;max-width:800px;margin:24px auto"><p style="color:#9a6700">測試用文件（Mock），不具任何效力。</p>
+<h1>${esc(title)}</h1><p>要保書號碼：<b>${esc(sub.policyNo)}</b>　送出時間：${esc(sub.submittedAt)}</p>
+<table border="1" cellpadding="6" style="border-collapse:collapse">
+<tr><th>通路</th><td>${esc(h.channel)}</td><th>專案類別</th><td>${esc(h.projectType)}</td></tr>
+<tr><th>旅遊國家</th><td colspan="3">${esc(h.countries.join('、'))}</td></tr>
+<tr><th>去程航班</th><td>${esc(h.outFlight)}</td><th>回程航班</th><td>${esc(h.inFlight)}</td></tr>
+<tr><th>保險期間</th><td colspan="3">${esc(h.departDate)} – ${esc(h.returnDate)} ${esc(h.returnTime)}（${h.days} 天）</td></tr>
+<tr><th>代表人電話</th><td>${esc(h.repPhone)}</td><th>代表人地址</th><td>${esc(h.repAddress)}</td></tr></table>
+<h2>被保險人（${sub.people.length} 位）</h2><table border="1" cellpadding="6" style="border-collapse:collapse"><tr><th>姓名</th><th>ID</th><th>出生日期</th><th>傷害保額(萬)</th><th>附加醫療</th>${extra?'<th>英文名字</th>':''}</tr>
+${sub.people.map(p => `<tr><td>${esc(p.insuredName)}</td><td>${esc(p.insuredId)}</td><td>${esc(p.insuredBirth)}</td><td>${esc(p.amountAccident)}</td><td>${esc(p.amountMedical)}</td>${extra?`<td>${esc(p.insuredEname)}</td>`:''}</tr>`).join('')}</table>
+<p>總保費（測試費率）：NT$ ${sub.premium.total.toLocaleString()}</p></body></html>`;
+}
+$('#dlProposal').addEventListener('click', () => { if (requireSession()) download(`要保書_${state.submission.policyNo}.html`, docHtml('旅行平安保險要保書（測試）', state.submission), 'text/html'); });
+$('#dlCert').addEventListener('click', () => { if (requireSession()) download(`投保證明_${state.submission.policyNo}.html`, docHtml('旅行平安保險投保證明（測試）', state.submission, true), 'text/html'); });
+$('#newCase').addEventListener('click', () => {
+  Object.assign(state, { header:null, roster:null, rosterFile:null, draftId:null, premium:null, submission:null });
+  $('#headerForm').reset(); Object.values(combos).forEach(c => c.reset()); combos.countries.setOptions([]); Object.values(dps).forEach(d => d.reset()); $('#days').value='';
+  ['#step2','#step3','#step4'].forEach(s => $(s).classList.add('locked'));
+  ['#headerMsg','#rosterMsg','#saveMsg','#submitMsg'].forEach(s => hideMsg($(s)));
+  $('#rosterErrs').innerHTML=''; $('#rosterWarns').innerHTML=''; $('#rosterTable').hidden = true; $('#fileName').textContent='尚未選擇檔案';
+  $('#premiumBox').hidden = true; $('#resultBox').hidden = true; $('#confirmChk').checked = false; $('#confirmChk').disabled = false; $('#calcBtn').disabled = true;
+  window.scrollTo({top:0, behavior:'smooth'});
+});
+function renderLog(){ const log = store.get('mockins.submissions') || []; $('#submissionLog').textContent = log.length ? JSON.stringify(log, null, 2) : '（尚無紀錄）'; }
+$('#clearLog').addEventListener('click', () => { store.del('mockins.submissions'); renderLog(); });
+
+renderLog(); render();
+})();
+</script>
+</body>
+</html>
