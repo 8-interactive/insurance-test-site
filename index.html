@@ -883,23 +883,95 @@ $('#confirmOk').addEventListener('click', async () => {
   showMsg($('#submitMsg'),'ok',`投保完成，要保書號碼 ${policyNo}${API.ok ? '（送件紀錄已寫入本機 server）' : ''}。`);
   renderLog();
 });
-function docHtml(title, sub, extra){
-  const h = sub.header;
-  return `<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><title>${esc(title)} ${esc(sub.policyNo)}</title>
-<body style="font-family:sans-serif;max-width:800px;margin:24px auto"><p style="color:#9a6700">測試用文件（Mock），不具任何效力。</p>
-<h1>${esc(title)}</h1><p>要保書號碼：<b>${esc(sub.policyNo)}</b>　送出時間：${esc(sub.submittedAt)}</p>
-<table border="1" cellpadding="6" style="border-collapse:collapse">
-<tr><th>通路</th><td>${esc(h.channel)}</td><th>專案類別</th><td>${esc(h.projectType)}</td></tr>
-<tr><th>旅遊國家</th><td colspan="3">${esc(h.countries.join('、'))}</td></tr>
+// 下載文件：要保書＝送件時的申請表單（中文、表格、告知事項、簽章欄、「待核保」章）；
+// 投保證明＝承保後的憑證（中英對照、證書版面、保單號碼、「承保確認」章）。兩份刻意長得不一樣，demo 一眼分得出來。
+const MOCK_NOTE = '測試用文件（Mock），不具任何效力。Mock document for testing only — no legal effect.';
+const COUNTRY_EN = { '日本':'Japan','韓國':'South Korea','泰國':'Thailand','越南':'Vietnam','新加坡':'Singapore','馬來西亞':'Malaysia','菲律賓':'Philippines',
+  '印尼':'Indonesia','中國大陸':'Mainland China','香港':'Hong Kong','澳門':'Macau','美國':'USA','加拿大':'Canada','英國':'United Kingdom','澳洲':'Australia',
+  '紐西蘭':'New Zealand','土耳其':'Türkiye','埃及':'Egypt','法國':'France','德國':'Germany','義大利':'Italy','西班牙':'Spain','荷蘭':'Netherlands',
+  '瑞士':'Switzerland','奧地利':'Austria','捷克':'Czech Republic','希臘':'Greece','葡萄牙':'Portugal','比利時':'Belgium',
+  '台灣本島':'Taiwan','澎湖':'Penghu','金門':'Kinmen','馬祖':'Matsu','綠島':'Green Island','蘭嶼':'Orchid Island','小琉球':'Xiaoliuqiu' };
+const countryEn = c => { const base = c.replace('（申根）', ''); return (COUNTRY_EN[base] || base) + (c !== base ? ' (Schengen)' : ''); };
+const maskId = s => { s = String(s || ''); return s.length > 6 ? s.slice(0, 3) + '*'.repeat(s.length - 6) + s.slice(-3) : s; };
+const wan = v => `NT$ ${(Number(v) * 10000).toLocaleString()}`;
+const docPage = (title, css, body) => `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+body{margin:0;background:#eef0f3;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#1d232b}
+.mock{background:#fff4ce;color:#7a5600;text-align:center;font-size:12px;padding:6px}
+table{border-collapse:collapse;width:100%}${css}</style></head><body><div class="mock">${esc(MOCK_NOTE)}</div>${body}</body></html>`;
+
+function proposalHtml(sub){
+  const h = sub.header, prem = sub.premium.lines;
+  const css = `.paper{background:#fff;max-width:960px;margin:20px auto;padding:28px 32px;border:1px solid #c9ced6;position:relative}
+.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #1f4e78;padding-bottom:10px}
+.top h1{margin:0;font-size:24px;letter-spacing:4px;color:#1f4e78}.top .no{font-size:13px;text-align:right;line-height:1.7}
+.sec{background:#1f4e78;color:#fff;font-size:14px;padding:5px 10px;margin:18px 0 0}
+th,td{border:1px solid #9aa4b2;padding:6px 8px;font-size:13px;text-align:left;vertical-align:top}th{background:#eef3f9;font-weight:600;white-space:nowrap}
+.people th{text-align:center}.people td.n{text-align:right}
+.stamp{position:absolute;top:22px;right:240px;border:3px solid #c2410c;color:#c2410c;border-radius:8px;padding:6px 14px;font-weight:700;font-size:16px;transform:rotate(-8deg);opacity:.85}
+.decl li{font-size:13px;margin:4px 0}.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:14px}
+.sign div{border:1px solid #9aa4b2;height:78px;padding:6px 8px;font-size:12px;color:#5b6573}.foot{margin-top:14px;font-size:11px;color:#5b6573}`;
+  const rows = sub.people.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${p.insuredPerType === '2' ? '外籍' : '本國'}</td><td>${esc(p.insuredName)}</td><td>${esc(p.insuredId)}</td>
+<td>${esc(p.insuredBirth)}</td><td>${p.insuredSex === '1' ? '男' : p.insuredSex === '2' ? '女' : ''}</td><td>${esc(p.insuredRelationship)}</td>
+<td>${p.beneficiaryRelationship_1 === '01' || !p.beneficiaryName_1 ? '法定繼承人' : esc(p.beneficiaryName_1)}</td><td class="n">${esc(p.amountAccident)}</td>
+<td>${esc(p.amount15Died || '—')}</td><td>${esc(p.amountMedical)}</td><td class="n">${(prem[i]?.premium ?? 0).toLocaleString()}</td></tr>`).join('');
+  return docPage(`旅行平安保險要保書 ${sub.policyNo}`, css, `<div class="paper">
+<div class="top"><h1>旅行平安保險　要保書</h1><div class="no">要保書號碼：<b>${esc(sub.policyNo)}</b><br>送件時間：${esc(new Date(sub.submittedAt).toLocaleString('zh-TW'))}<br>承辦業務員：${esc(sub.user || '')}</div></div>
+<div class="stamp">已送件・待核保</div>
+<div class="sec">一、投保資訊</div>
+<table><tr><th>通路</th><td>${esc(h.channel)}</td><th>專案類別</th><td>${esc(h.projectType)}</td></tr>
+<tr><th>旅遊國家／地區</th><td colspan="3">${esc(h.countries.join('、'))}</td></tr>
 <tr><th>去程航班</th><td>${esc(h.outFlight)}</td><th>回程航班</th><td>${esc(h.inFlight)}</td></tr>
-<tr><th>保險期間</th><td colspan="3">${esc(h.departDate)} – ${esc(h.returnDate)} ${esc(h.returnTime)}（${h.days} 天）</td></tr>
-<tr><th>代表人電話</th><td>${esc(h.repPhone)}</td><th>代表人地址</th><td>${esc(h.repAddress)}</td></tr></table>
-<h2>被保險人（${sub.people.length} 位）</h2><table border="1" cellpadding="6" style="border-collapse:collapse"><tr><th>姓名</th><th>ID</th><th>出生日期</th><th>傷害保額(萬)</th><th>附加醫療</th>${extra?'<th>英文名字</th>':''}</tr>
-${sub.people.map(p => `<tr><td>${esc(p.insuredName)}</td><td>${esc(p.insuredId)}</td><td>${esc(p.insuredBirth)}</td><td>${esc(p.amountAccident)}</td><td>${esc(p.amountMedical)}</td>${extra?`<td>${esc(p.insuredEname)}</td>`:''}</tr>`).join('')}</table>
-<p>總保費（測試費率）：NT$ ${sub.premium.total.toLocaleString()}</p></body></html>`;
+<tr><th>出發日期</th><td>${esc(h.departDate)}</td><th>回程日期／抵台時間</th><td>${esc(h.returnDate)}　${esc(h.returnTime)}</td></tr>
+<tr><th>保險天數</th><td>${h.days} 天</td><th>被保險人數</th><td>${sub.people.length} 人</td></tr>
+<tr><th>代表人連絡電話</th><td>${esc(h.repPhone)}</td><th>代表人通訊地址</th><td>${esc(h.repAddress)}</td></tr></table>
+<div class="sec">二、被保險人明細</div>
+<table class="people"><tr><th>序</th><th>身份別</th><th>姓名</th><th>ID／護照字號</th><th>出生日期</th><th>性別</th><th>與要保人關係</th><th>身故受益人</th><th>傷害保額(萬)</th><th>喪葬慰問金</th><th>附加醫療</th><th>保費(元)</th></tr>${rows}
+<tr><th colspan="11" style="text-align:right">總保費（測試費率）</th><td class="n"><b>${sub.premium.total.toLocaleString()}</b></td></tr></table>
+<div class="sec">三、告知事項</div>
+<ol class="decl"><li>被保險人目前是否有因疾病或傷害住院中？　☐ 是　☑ 否</li><li>被保險人此次旅遊是否從事職業性、競技性之高危險活動？　☐ 是　☑ 否</li>
+<li>被保險人是否已投保其他旅行平安保險？　依名冊「是否投保他家旅平險」欄位所載</li></ol>
+<div class="sec">四、聲明與簽章</div>
+<p style="font-size:13px;margin:8px 0 0">要保人已詳閱並了解保險契約條款及重要事項，所填各項資料均屬實；如有不實，願依保險法相關規定辦理。</p>
+<div class="sign"><div>要保人（代表人）簽章</div><div>業務員簽章　${esc(sub.user || '')}</div><div>日期</div></div>
+<p class="foot">本要保書經保險公司核保同意並收取保費後，契約始生效力。承保後另發「投保證明」。</p></div>`);
 }
-$('#dlProposal').addEventListener('click', () => { if (requireSession()) download(`要保書_${state.submission.policyNo}.html`, docHtml('旅行平安保險要保書（測試）', state.submission), 'text/html'); });
-$('#dlCert').addEventListener('click', () => { if (requireSession()) download(`投保證明_${state.submission.policyNo}.html`, docHtml('旅行平安保險投保證明（測試）', state.submission, true), 'text/html'); });
+
+function certHtml(sub){
+  const h = sub.header, certNo = 'P' + sub.policyNo.slice(2);
+  const css = `.cert{background:#fffdf6;max-width:880px;margin:24px auto;padding:10px;border:2px solid #8a6d1d}
+.inner{border:6px double #8a6d1d;padding:30px 40px;position:relative;text-align:center}
+.inner h1{margin:0;font-family:Georgia,"Times New Roman",serif;font-size:30px;letter-spacing:2px;color:#0f5132}
+.inner h2{margin:6px 0 0;font-size:20px;letter-spacing:6px;color:#0f5132;font-weight:600}
+.lead{margin:18px auto 22px;max-width:640px;font-size:13px;line-height:1.7;color:#3b3f45}
+.kv{text-align:left;margin:0 auto 18px}.kv td{padding:6px 10px;font-size:14px;border-bottom:1px dotted #c9b98a}.kv td.l{width:38%;color:#5b4a14}
+.kv small,.ppl small{display:block;font-size:11px;color:#7b6a3a}
+.ppl{text-align:left}.ppl th{background:#0f5132;color:#fff;font-size:12px;padding:6px 8px;text-align:left}.ppl td{font-size:13px;padding:6px 8px;border-bottom:1px solid #e3d9b8}
+.end{display:flex;justify-content:space-between;align-items:center;gap:24px;margin-top:22px}
+.seal{flex:none;width:112px;height:112px;border:3px solid #b42318;border-radius:50%;color:#b42318;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-12deg);font-weight:700;opacity:.85}
+.seal b{font-size:18px;letter-spacing:2px}.seal span{font-size:11px;letter-spacing:1px}
+.foot{margin:0;font-size:11px;color:#6b6b6b;text-align:left;max-width:560px}`;
+  const rows = sub.people.map((p, i) => { const en = p.printEnglishProofFlag === 'Y';
+    return `<tr><td>${i + 1}</td><td>${esc(p.insuredName)}${en && p.insuredEname ? `<small>${esc(p.insuredEname)}</small>` : ''}</td>
+<td>${en && p.passport ? esc(p.passport) : esc(maskId(p.insuredId))}<small>${en && p.passport ? 'Passport' : 'ID'}</small></td>
+<td>${wan(p.amountAccident)}</td><td>Plan ${esc(p.amountMedical)}</td></tr>`; }).join('');
+  return docPage(`旅行平安保險投保證明 ${certNo}`, css, `<div class="cert"><div class="inner">
+<h1>Certificate of Travel Insurance</h1><h2>旅行平安保險投保證明</h2>
+<p class="lead">茲證明下列被保險人已投保本公司旅行平安保險，保險期間內依保險契約條款負保險責任。<br>
+This is to certify that the persons named below are insured under the travel insurance policy stated herein, subject to its terms and conditions.</p>
+<table class="kv">
+<tr><td class="l">保單號碼<small>Policy No.</small></td><td><b>${esc(certNo)}</b></td></tr>
+<tr><td class="l">要保書號碼<small>Application Ref.</small></td><td>${esc(sub.policyNo)}</td></tr>
+<tr><td class="l">保險期間<small>Period of Insurance</small></td><td>${esc(h.departDate)} 00:00 – ${esc(h.returnDate)} ${esc(h.returnTime)}（${h.days} 天 / ${h.days} days）</td></tr>
+<tr><td class="l">旅遊地區<small>Destination</small></td><td>${esc(h.countries.join('、'))}<small>${esc(h.countries.map(countryEn).join(', '))}</small></td></tr>
+<tr><td class="l">航班<small>Flights</small></td><td>${esc(h.outFlight)} / ${esc(h.inFlight)}</td></tr>
+<tr><td class="l">簽發日期<small>Date of Issue</small></td><td>${esc(new Date(sub.submittedAt).toLocaleDateString('zh-TW'))}</td></tr></table>
+<table class="ppl"><tr><th>#</th><th>被保險人 Insured</th><th>證件 ID / Passport</th><th>意外身故及失能 Accidental Death &amp; Disability</th><th>醫療 Medical</th></tr>${rows}</table>
+<div class="end"><p class="foot">本證明僅供證明投保事實之用，保障內容以保險契約條款為準。<br>This certificate is evidence of insurance only; coverage is governed by the policy wording.</p>
+<div class="seal"><b>承保確認</b><span>ISSUED</span></div></div>
+</div></div>`);
+}
+$('#dlProposal').addEventListener('click', () => { if (requireSession()) download(`要保書_${state.submission.policyNo}.html`, proposalHtml(state.submission), 'text/html'); });
+$('#dlCert').addEventListener('click', () => { if (requireSession()) download(`投保證明_${state.submission.policyNo}.html`, certHtml(state.submission), 'text/html'); });
 $('#newCase').addEventListener('click', () => {
   Object.assign(state, { header:null, roster:null, rosterFile:null, draftId:null, premium:null, submission:null });
   $('#headerForm').reset(); Object.values(combos).forEach(c => c.reset()); combos.countries.setOptions([]); Object.values(dps).forEach(d => d.reset()); $('#days').value='';
